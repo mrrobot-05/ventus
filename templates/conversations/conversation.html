@@ -1,0 +1,69 @@
+{% extends "base.html" %}
+{% load static %}
+
+{% block title %}Chat · {{ conversation.order.reference }}{% endblock %}
+
+{% block content %}
+<section id="chat-app" class="chat"
+         data-messages-url="{% url 'conversation_message' reference=conversation.order.reference %}"
+         data-events-url="{% url 'conversation_events' reference=conversation.order.reference %}"
+         data-has-runs="{% if runs %}1{% endif %}">
+  <div class="card card__body chat__header">
+    <div>
+      <a class="back-link" href="{% url 'order_detail' reference=conversation.order.reference %}">← Back to order</a>
+      <h1>Support chat · {{ conversation.order.reference }}</h1>
+      <p class="lede">{{ conversation.order.product.name }} — order {{ conversation.order.reference }}</p>
+    </div>
+    <div class="chat__header-side">
+      <span class="badge badge--info">{{ conversation.get_status_display }}</span>
+      <span class="chat__status" role="status">Live updates…</span>
+    </div>
+  </div>
+
+  {% if not provider_configured %}
+    <div class="message message--warning" role="status">
+      No AI provider is configured. Set an API key (for example GEMINI_API_KEY or
+      OPENROUTER_API_KEY) in your .env file and restart the server before sending a message.
+    </div>
+  {% endif %}
+
+  <div class="chat__grid">
+    <section class="card" aria-labelledby="chat-heading">
+      <div class="card__body">
+        <h2 id="chat-heading">Conversation</h2>
+        <div id="chat-messages" class="chat__messages" aria-live="polite">
+          {% for message in messages %}
+            <article class="chat__message chat__message--{{ message.role }}" data-message-id="{{ message.pk }}">
+              <strong>{% if message.role == "customer" %}You{% else %}Maya{% endif %}</strong>
+              <p>{{ message.content|linebreaksbr }}</p>
+            </article>
+          {% empty %}
+            <p class="muted">No messages yet. Ask a question about your order to get started.</p>
+          {% endfor %}
+        </div>
+
+        <form id="chat-form" method="post" action="{% url 'conversation_message' reference=conversation.order.reference %}">
+          {% csrf_token %}
+          <div class="form-field">
+            <label for="chat-text">Your message</label>
+            <textarea id="chat-text" name="message" rows="3" maxlength="2000" required
+                      placeholder="Ask about your order or request a refund"></textarea>
+          </div>
+          <button id="chat-submit" class="btn btn--primary" type="submit">Send message</button>
+          <p id="chat-error" class="helptext chat__error" role="alert" hidden></p>
+        </form>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="timeline-heading">
+      <div class="card__body">
+        <h2 id="timeline-heading">Agent activity</h2>
+        <ol id="chat-timeline" class="chat__timeline" aria-live="polite">
+          <li class="muted">Waiting for agent activity…</li>
+        </ol>
+      </div>
+    </section>
+  </div>
+</section>
+<script src="{% static 'js/chat.js' %}" defer></script>
+{% endblock %}

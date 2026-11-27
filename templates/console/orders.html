@@ -1,0 +1,73 @@
+{% extends "base.html" %}
+
+{% block title %}Orders · Console{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="back-link" href="{% url 'console_dashboard' %}">← Console</a>
+    <h1>All orders</h1>
+    <p class="lede">Every customer order with its refund history and support conversation.</p>
+  </div>
+</div>
+
+<div class="console-filters filters" aria-label="Filter orders by status">
+  <span class="filters__label">Status</span>
+  <a class="filters__link {% if not status_filter %}is-active{% endif %}" href="{% url 'console_orders' %}">All</a>
+  {% for value, label in status_choices %}
+    <a class="filters__link {% if status_filter == value %}is-active{% endif %}"
+       href="{% url 'console_orders' %}?status={{ value }}">{{ label }}</a>
+  {% endfor %}
+</div>
+
+<div class="table-wrap">
+  <table class="table console-table">
+    <thead>
+      <tr>
+        <th scope="col">Order</th>
+        <th scope="col">Customer</th>
+        <th scope="col">Product</th>
+        <th scope="col">Status</th>
+        <th scope="col" class="num">Total</th>
+        <th scope="col">Placed</th>
+        <th scope="col">Refunds</th>
+        <th scope="col"><span class="visually-hidden">Actions</span></th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for order in orders %}
+        <tr>
+          <td data-label="Order"><span class="id">{{ order.reference }}</span></td>
+          <td data-label="Customer">{{ order.customer.get_full_name|default:order.customer.username }}</td>
+          <td data-label="Product">{{ order.product.name }}{% if order.quantity > 1 %} × {{ order.quantity }}{% endif %}</td>
+          <td data-label="Status">
+            <span class="badge badge--{% if order.status == 'delivered' %}success{% elif order.status == 'dispatched' %}info{% elif order.status == 'pending' %}warning{% else %}neutral{% endif %}">
+              {{ order.get_status_display }}
+            </span>
+          </td>
+          <td data-label="Total" class="num">₹{{ order.total|floatformat:2 }}</td>
+          <td data-label="Placed">{{ order.placed_at|date:"d M Y" }}</td>
+          <td data-label="Refunds">
+            {% for refund in order.refund_requests.all %}
+              <span class="badge badge--{% if refund.status == 'approved' %}success{% elif refund.status == 'denied' %}danger{% else %}warning{% endif %}">
+                {{ refund.get_status_display }}
+              </span>
+            {% empty %}
+              <span class="muted">—</span>
+            {% endfor %}
+          </td>
+          <td class="console-table__actions">
+            <a class="btn btn--secondary btn--small" href="{% url 'order_detail' reference=order.reference %}">Details</a>
+            <a class="btn btn--secondary btn--small" href="{% url 'conversation' reference=order.reference %}">Chat</a>
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="8" class="muted">
+          {% if status_filter %}No {{ status_filter }} orders to show.
+          {% else %}No orders have been placed yet.{% endif %}
+        </td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}

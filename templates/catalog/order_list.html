@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+
+{% block title %}Orders · Ventus Support{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <h1>{% if user.is_staff %}All orders{% else %}Your orders{% endif %}</h1>
+    <p class="lede">
+      {% if user.is_staff %}
+        Review every order, its refund history and the support conversation.
+      {% else %}
+        Track your deliveries and review refund decisions in one place.
+      {% endif %}
+    </p>
+  </div>
+</section>
+
+<section class="card" aria-labelledby="order-list-heading">
+  <div class="card__body">
+    <div class="filters" aria-label="Filter orders by status">
+      <span class="filters__label">Status</span>
+      <a class="filters__link {% if not status_filter %}is-active{% endif %}"
+         href="{% url 'order_list' %}">All</a>
+      {% for value, label in status_choices %}
+        <a class="filters__link {% if status_filter == value %}is-active{% endif %}"
+           href="{% url 'order_list' %}?status={{ value }}">{{ label }}</a>
+      {% endfor %}
+    </div>
+
+    {% if orders %}
+      <div class="table-wrap">
+        <table class="table order-table">
+          <thead>
+            <tr>
+              <th scope="col">Reference</th>
+              <th scope="col">Product</th>
+              {% if user.is_staff %}<th scope="col">Customer</th>{% endif %}
+              <th scope="col">Status</th>
+              <th scope="col" class="num">Total</th>
+              <th scope="col">Placed</th>
+              <th scope="col">Delivered</th>
+              <th scope="col">Refund</th>
+              <th scope="col"><span class="visually-hidden">Details</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for order in orders %}
+              <tr>
+                <td data-label="Reference"><span class="id">{{ order.reference }}</span></td>
+                <td data-label="Product">{{ order.product_name }}{% if order.quantity > 1 %} × {{ order.quantity }}{% endif %}</td>
+                {% if user.is_staff %}<td data-label="Customer">{{ order.customer.get_full_name|default:order.customer.username }}</td>{% endif %}
+                <td data-label="Status">
+                  <span class="badge badge--{% if order.status == 'delivered' %}success{% elif order.status == 'dispatched' %}info{% elif order.status == 'pending' %}warning{% else %}neutral{% endif %}">
+                    {{ order.get_status_display }}
+                  </span>
+                </td>
+                <td data-label="Total" class="num">₹{{ order.total|floatformat:2 }}</td>
+                <td data-label="Placed">{{ order.placed_at|date:"d M Y" }}</td>
+                <td data-label="Delivered">{{ order.delivered_at|date:"d M Y"|default:"—" }}</td>
+                <td data-label="Refund">
+                  {% with refund=order.refund_requests.all|first %}
+                    {% if refund %}
+                      <span class="badge badge--{% if refund.status == 'approved' %}success{% elif refund.status == 'denied' %}danger{% else %}warning{% endif %}">
+                        {{ refund.get_status_display }}
+                      </span>
+                    {% else %}
+                      <span class="muted">—</span>
+                    {% endif %}
+                  {% endwith %}
+                </td>
+                <td><a class="btn btn--secondary btn--small" href="{% url 'order_detail' reference=order.reference %}">Details</a></td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    {% else %}
+      <p class="empty-state">
+        {% if status_filter %}
+          No {{ status_filter }} orders to show. <a href="{% url 'order_list' %}">Clear the filter</a>.
+        {% elif user.is_staff %}
+          No orders have been placed yet.
+        {% else %}
+          You have no orders yet. Check back after your first purchase.
+        {% endif %}
+      </p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

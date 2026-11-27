@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+
+{% block title %}{{ order.reference }} · Ventus Support{% endblock %}
+
+{% block content %}
+<section class="page-head">
+  <div>
+    <a class="back-link" href="{% url 'order_list' %}">← Back to orders</a>
+    <h1>Order <span class="id">{{ order.reference }}</span></h1>
+    <p class="lede">{{ order.product_name }} · placed {{ order.placed_at|date:"d M Y, H:i" }}</p>
+  </div>
+  <span class="badge badge--{% if order.status == 'delivered' %}success{% elif order.status == 'dispatched' %}info{% elif order.status == 'pending' %}warning{% else %}neutral{% endif %}">
+    {{ order.get_status_display }}
+  </span>
+</section>
+
+<section class="card" aria-labelledby="summary-heading">
+  <div class="card__body">
+    <h2 id="summary-heading">Order summary</h2>
+    <dl class="detail-grid">
+      <div class="detail-grid__item">
+        <dt>Product</dt>
+        <dd>{{ order.product_name }} ({{ order.product.sku }})</dd>
+      </div>
+      <div class="detail-grid__item">
+        <dt>Quantity</dt>
+        <dd>{{ order.quantity }}</dd>
+      </div>
+      <div class="detail-grid__item">
+        <dt>Unit price</dt>
+        <dd class="num">₹{{ order.unit_price|floatformat:2 }}</dd>
+      </div>
+      <div class="detail-grid__item">
+        <dt>Total</dt>
+        <dd class="num"><strong>₹{{ order.total|floatformat:2 }}</strong></dd>
+      </div>
+      <div class="detail-grid__item">
+        <dt>Placed</dt>
+        <dd>{{ order.placed_at|date:"d M Y, H:i" }}</dd>
+      </div>
+      <div class="detail-grid__item">
+        <dt>Delivered</dt>
+        <dd>{{ order.delivered_at|date:"d M Y, H:i"|default:"Not yet delivered" }}</dd>
+      </div>
+      {% if user.is_staff %}
+        <div class="detail-grid__item">
+          <dt>Customer</dt>
+          <dd>{{ order.customer.get_full_name|default:order.customer.username }}</dd>
+        </div>
+      {% endif %}
+      <div class="detail-grid__item detail-grid__item--wide">
+        <dt>Shipping address</dt>
+        <dd>{{ order.shipping_address|linebreaksbr }}</dd>
+      </div>
+    </dl>
+  </div>
+</section>
+
+<section class="card" aria-labelledby="shipping-heading">
+  <div class="card__body">
+    <h2 id="shipping-heading">Delivery tracking</h2>
+    <dl class="detail-grid">
+      <div class="detail-grid__item">
+        <dt>Carrier</dt>
+        <dd>{{ order.carrier|default:"Not assigned" }}</dd>
+      </div>
+      <div class="detail-grid__item">
+        <dt>Tracking number</dt>
+        <dd>{% if order.tracking_number %}<span class="id">{{ order.tracking_number }}</span>{% else %}Not available{% endif %}</dd>
+      </div>
+    </dl>
+  </div>
+</section>
+
+<section class="card" aria-labelledby="eligibility-heading">
+  <div class="card__body">
+    <h2 id="eligibility-heading">Refund eligibility</h2>
+    <div class="callout {% if eligibility.eligible %}callout--success{% else %}callout--warning{% endif %}">
+      <strong>{% if eligibility.eligible %}Eligible for a refund{% else %}Not eligible for a refund{% endif %}</strong>
+      <ul>
+        {% for reason in eligibility.reasons %}<li>{{ reason }}</li>{% endfor %}
+      </ul>
+      <p class="muted">
+        {% if eligibility.window_days %}
+          Refund window: {{ eligibility.window_days }} days.
+        {% endif %}
+        {% if eligibility.days_since_delivery is not None %}
+          Days since delivery: {{ eligibility.days_since_delivery }}.
+        {% endif %}
+      </p>
+    </div>
+    <div class="card__actions">
+      <a class="btn btn--primary" href="{% url 'conversation' reference=order.reference %}">Open support chat</a>
+      {% if conversation %}
+        <span class="muted">Chat already opened — {{ conversation.get_status_display }}.</span>
+      {% endif %}
+    </div>
+  </div>
+</section>
+
+<section class="card" aria-labelledby="refunds-heading">
+  <div class="card__body">
+    <h2 id="refunds-heading">Refund requests</h2>
+    {% if refunds %}
+      <ul class="refund-list">
+        {% for refund in refunds %}
+          <li class="refund-item">
+            <div class="refund-item__head">
+              <span class="badge badge--{% if refund.status == 'approved' %}success{% elif refund.status == 'denied' %}danger{% else %}warning{% endif %}">
+                {{ refund.get_status_display }}
+              </span>
+              <span class="muted">{{ refund.requested_at|date:"d M Y, H:i" }} · {{ refund.get_source_display }}</span>
+            </div>
+            <p class="refund-item__reason">{{ refund.reason|linebreaksbr }}</p>
+            {% if refund.decision_note %}
+              <p class="refund-item__decision">
+                <strong>Decision note:</strong> {{ refund.decision_note }}
+                {% if refund.decided_by %}— {{ refund.decided_by.get_full_name|default:refund.decided_by.username }}{% endif %}
+                {% if refund.decided_at %}({{ refund.decided_at|date:"d M Y" }}){% endif %}
+              </p>
+            {% endif %}
+          </li>
+        {% endfor %}
+      </ul>
+    {% else %}
+      <p class="empty-state">No refund requests have been made for this order.</p>
+    {% endif %}
+  </div>
+</section>
+{% endblock %}

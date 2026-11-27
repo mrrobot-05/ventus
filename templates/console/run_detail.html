@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+
+{% block title %}Run #{{ run.pk }} · Console{% endblock %}
+
+{% block content %}
+<a class="back-link" href="{% url 'console_dashboard' %}">← Back to console</a>
+
+<div class="page-head">
+  <div>
+    <h1>{{ run.get_kind_display }} run #{{ run.pk }}</h1>
+    <p class="lede">
+      Order <span class="id">{{ run.conversation.order.reference }}</span> ·
+      {{ run.conversation.customer.get_full_name|default:run.conversation.customer.username }}
+    </p>
+  </div>
+  <div class="console__actions">
+    <a class="btn btn--secondary btn--small" href="{% url 'order_detail' reference=run.conversation.order.reference %}">Order</a>
+    <a class="btn btn--primary btn--small" href="{% url 'conversation' reference=run.conversation.order.reference %}">Open chat</a>
+  </div>
+</div>
+
+<section class="card" aria-labelledby="run-metadata-heading">
+  <div class="card__body">
+    <h2 id="run-metadata-heading">Run details</h2>
+    <dl class="detail-grid">
+      <div class="detail-grid__item"><dt>Kind</dt><dd>{{ run.get_kind_display }}</dd></div>
+      <div class="detail-grid__item"><dt>Provider</dt><dd>{{ run.provider|default:"—" }}</dd></div>
+      <div class="detail-grid__item"><dt>Model</dt><dd>{{ run.model|default:"—" }}</dd></div>
+      <div class="detail-grid__item">
+        <dt>Status</dt>
+        <dd>
+          <span class="badge badge--{% if run.status == 'failed' %}danger{% elif run.status == 'succeeded' %}success{% else %}warning{% endif %}">
+            {{ run.get_status_display }}
+          </span>
+        </dd>
+      </div>
+      <div class="detail-grid__item">
+        <dt>Duration</dt>
+        <dd class="num">{% if duration is not None %}{{ duration }} ms{% else %}— (still running){% endif %}</dd>
+      </div>
+      <div class="detail-grid__item"><dt>Input tokens</dt><dd class="num">{{ run.input_tokens }}</dd></div>
+      <div class="detail-grid__item"><dt>Output tokens</dt><dd class="num">{{ run.output_tokens }}</dd></div>
+      <div class="detail-grid__item"><dt>Started</dt><dd class="time">{{ run.started_at|date:"d M Y, H:i:s" }}</dd></div>
+      <div class="detail-grid__item"><dt>Finished</dt><dd class="time">{{ run.finished_at|date:"d M Y, H:i:s"|default:"—" }}</dd></div>
+      <div class="detail-grid__item detail-grid__item--wide">
+        <dt>Error</dt>
+        <dd>
+          {% if run.error %}<pre class="payload-json payload-json--error">{{ run.error }}</pre>
+          {% else %}<span class="muted">—</span>{% endif %}
+        </dd>
+      </div>
+    </dl>
+  </div>
+</section>
+
+<section aria-labelledby="timeline-heading">
+  <div class="console__section-head">
+    <h2 id="timeline-heading">Event timeline</h2>
+    <span class="muted">{{ rows|length }} event{{ rows|length|pluralize }}</span>
+  </div>
+  <ol class="console-timeline">
+    {% for row in rows %}
+      <li class="console-timeline__item console-timeline__item--{{ row.event.type }}">
+        <div class="console-timeline__head">
+          <span class="badge badge--{% if row.event.type == 'run_failed' %}danger{% elif row.event.type == 'run_finished' %}success{% elif row.event.type == 'tool_call' %}info{% else %}neutral{% endif %}">
+            {{ row.event.get_type_display }}
+          </span>
+          <time class="time" datetime="{{ row.event.created_at|date:'c' }}">
+            {{ row.event.created_at|date:"d M Y, H:i:s" }}
+          </time>
+        </div>
+        <pre class="payload-json">{{ row.payload_json }}</pre>
+      </li>
+    {% empty %}
+      <li class="empty-state">No events were recorded for this run.</li>
+    {% endfor %}
+  </ol>
+</section>
+{% endblock %}

@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+
+{% block title %}Console · Ventus Support{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <h1>Staff console</h1>
+    <p class="lede">The support queue and agent activity at a glance.</p>
+  </div>
+  <div class="console__actions">
+    <a class="btn btn--secondary btn--small" href="{% url 'console_refunds' %}">Refund queue</a>
+    <a class="btn btn--secondary btn--small" href="{% url 'console_orders' %}">All orders</a>
+  </div>
+</div>
+
+<section class="stat-grid" aria-label="Console statistics">
+  <article class="stat-card card">
+    <p class="stat-card__label">Pending refunds</p>
+    <p class="stat-card__value num">{{ stats.pending_refunds }}</p>
+    <a class="stat-card__link" href="{% url 'console_refunds' %}?status=pending">Review queue</a>
+  </article>
+  <article class="stat-card card">
+    <p class="stat-card__label">Open conversations</p>
+    <p class="stat-card__value num">{{ stats.open_conversations }}</p>
+    <a class="stat-card__link" href="{% url 'console_orders' %}">Browse orders</a>
+  </article>
+  <article class="stat-card card">
+    <p class="stat-card__label">Runs started today</p>
+    <p class="stat-card__value num">{{ stats.runs_today }}</p>
+    <span class="stat-card__link muted">Since midnight UTC</span>
+  </article>
+  <article class="stat-card card">
+    <p class="stat-card__label">Failed runs · 24 h</p>
+    <p class="stat-card__value num">{{ stats.failed_runs_24h }}</p>
+    <span class="stat-card__link muted">Rolling 24-hour window</span>
+  </article>
+</section>
+
+<section aria-labelledby="pending-refunds-heading">
+  <div class="console__section-head">
+    <h2 id="pending-refunds-heading">Newest pending refunds</h2>
+    <a class="console__more" href="{% url 'console_refunds' %}?status=pending">View all →</a>
+  </div>
+  <div class="table-wrap">
+    <table class="table console-table">
+      <thead>
+        <tr>
+          <th scope="col">Order</th>
+          <th scope="col">Customer</th>
+          <th scope="col">Product</th>
+          <th scope="col">Reason</th>
+          <th scope="col">Requested</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for refund in pending_refunds %}
+          <tr>
+            <td data-label="Order"><span class="id">{{ refund.order.reference }}</span></td>
+            <td data-label="Customer">{{ refund.order.customer.get_full_name|default:refund.order.customer.username }}</td>
+            <td data-label="Product">{{ refund.order.product.name }}</td>
+            <td data-label="Reason">{{ refund.reason|truncatechars:90 }}</td>
+            <td data-label="Requested">{{ refund.requested_at|date:"d M Y, H:i" }}</td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="5" class="muted">No pending refunds — the queue is clear.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section aria-labelledby="recent-runs-heading">
+  <div class="console__section-head">
+    <h2 id="recent-runs-heading">Recent agent runs</h2>
+  </div>
+  <div class="table-wrap">
+    <table class="table console-table">
+      <thead>
+        <tr>
+          <th scope="col">Order</th>
+          <th scope="col">Kind</th>
+          <th scope="col">Status</th>
+          <th scope="col">Provider / model</th>
+          <th scope="col" class="num">Tokens</th>
+          <th scope="col" class="num">Duration</th>
+          <th scope="col">Started</th>
+          <th scope="col"><span class="visually-hidden">Trace</span></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for run in recent_runs %}
+          <tr>
+            <td data-label="Order"><span class="id">{{ run.conversation.order.reference }}</span></td>
+            <td data-label="Kind">{{ run.get_kind_display }}</td>
+            <td data-label="Status">
+              <span class="badge badge--{% if run.status == 'failed' %}danger{% elif run.status == 'succeeded' %}success{% else %}warning{% endif %}">
+                {{ run.get_status_display }}
+              </span>
+            </td>
+            <td data-label="Provider / model">{{ run.provider|default:"—" }}{% if run.model %} · {{ run.model }}{% endif %}</td>
+            <td data-label="Tokens" class="num">{{ run.input_tokens|add:run.output_tokens }}</td>
+            <td data-label="Duration" class="num">{% if run.duration_ms is not None %}{{ run.duration_ms }} ms{% else %}—{% endif %}</td>
+            <td data-label="Started">{{ run.started_at|date:"d M Y, H:i" }}</td>
+            <td><a class="btn btn--secondary btn--small" href="{% url 'console_run_detail' pk=run.pk %}">Trace</a></td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="8" class="muted">No agent runs recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}

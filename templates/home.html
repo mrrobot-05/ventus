@@ -1,0 +1,47 @@
+{% extends "base.html" %}
+
+{% block title %}Ventus Support — home{% endblock %}
+
+{% block content %}
+  <section class="card hero">
+    <div class="card__body">
+      <span class="badge badge--info">Portfolio demo</span>
+      <h1 class="hero__title">A calm workspace for customer support.</h1>
+      <p class="lede">
+        Ventus Support brings orders, refunds and AI-assisted conversations together.
+        Customers can track a delivery, check refund eligibility and ask Maya about an
+        order — while staff review the same workspace from the console.
+      </p>
+      <div class="card__actions">
+        {% if user.is_authenticated %}
+          <a class="btn btn--primary" href="{% url 'order_list' %}">Open your orders</a>
+          {% if user.is_staff %}
+            <a class="btn btn--secondary" href="{% url 'console_dashboard' %}">Open console</a>
+          {% endif %}
+        {% else %}
+          <a class="btn btn--primary" href="{% url 'login' %}">Log in to your orders</a>
+        {% endif %}
+      </div>
+    </div>
+  </section>
+
+  <section class="card" aria-labelledby="status-heading">
+    <div class="card__body">
+      <h2 id="status-heading">What's ready</h2>
+      <div class="feature-grid">
+        <article class="feature">
+          <h3>Order workspace</h3>
+          <p class="muted">A responsive list and detail view for every order, with status, delivery and refund history at a glance.</p>
+        </article>
+        <article class="feature">
+          <h3>AI support chat</h3>
+          <p class="muted">Ask Maya about an order from its detail page. Messages and the live agent timeline stream straight to the browser.</p>
+        </article>
+        <article class="feature">
+          <h3>Refund workflow</h3>
+          <p class="muted">Window-based eligibility checks, one pending request per order and recorded approval or denial decisions.</p>
+        </article>
+      </div>
+    </div>
+  </section>
+{% endblock %}

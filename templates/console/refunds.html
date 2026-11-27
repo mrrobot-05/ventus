@@ -1,0 +1,71 @@
+{% extends "base.html" %}
+
+{% block title %}Refund queue · Console{% endblock %}
+
+{% block content %}
+<div class="page-head">
+  <div>
+    <a class="back-link" href="{% url 'console_dashboard' %}">← Console</a>
+    <h1>Refund queue</h1>
+    <p class="lede">Approve or deny refund requests and record why you decided.</p>
+  </div>
+</div>
+
+<div class="console-filters filters" aria-label="Filter refunds by status">
+  <span class="filters__label">Status</span>
+  {% for value, label in status_choices %}
+    <a class="filters__link {% if status_filter == value %}is-active{% endif %}"
+       href="{% url 'console_refunds' %}?status={{ value }}">{{ label }}</a>
+  {% endfor %}
+</div>
+
+<div class="table-wrap">
+  <table class="table console-table decision-table">
+    <thead>
+      <tr>
+        <th scope="col">Order</th>
+        <th scope="col">Customer</th>
+        <th scope="col">Product</th>
+        <th scope="col">Reason</th>
+        <th scope="col">Requested</th>
+        <th scope="col">Decision</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for refund in refunds %}
+        <tr>
+          <td data-label="Order"><span class="id">{{ refund.order.reference }}</span></td>
+          <td data-label="Customer">{{ refund.order.customer.get_full_name|default:refund.order.customer.username }}</td>
+          <td data-label="Product">{{ refund.order.product.name }}</td>
+          <td data-label="Reason">{{ refund.reason }}</td>
+          <td data-label="Requested">{{ refund.requested_at|date:"d M Y, H:i" }}</td>
+          <td data-label="Decision">
+            {% if refund.status == 'pending' %}
+              <form class="decision-form" method="post" action="{% url 'console_refund_decide' pk=refund.pk %}">
+                {% csrf_token %}
+                <input type="hidden" name="status" value="{{ status_filter }}">
+                <label class="visually-hidden" for="decision-{{ refund.pk }}">Decision for {{ refund.order.reference }}</label>
+                <select id="decision-{{ refund.pk }}" name="decision" required>
+                  <option value="approved">Approved</option>
+                  <option value="denied">Denied</option>
+                </select>
+                <label class="visually-hidden" for="note-{{ refund.pk }}">Decision note for {{ refund.order.reference }}</label>
+                <input id="note-{{ refund.pk }}" type="text" name="note"
+                       placeholder="Decision note" minlength="5" maxlength="500" required>
+                <button class="btn btn--primary btn--small" type="submit">Save decision</button>
+              </form>
+            {% else %}
+              <span class="badge badge--{% if refund.status == 'approved' %}success{% else %}danger{% endif %}">
+                {{ refund.get_status_display }}
+              </span>
+              <p class="console-decision-note muted">{{ refund.decision_note|default:"No note recorded." }}</p>
+            {% endif %}
+          </td>
+        </tr>
+      {% empty %}
+        <tr><td colspan="6" class="muted">No {{ status_filter }} refund requests.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+{% endblock %}
