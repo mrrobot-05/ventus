@@ -12,6 +12,8 @@ Celery, no Kubernetes, no external vector database and no hosted queue — just
 Django, SQLite and a single process, so the whole system can be cloned and run
 locally in a few minutes.
 
+![The staff console run detail for support run #18, showing the full event timeline: order lookup, a refund request, and the agent's reply](docs/sse-timeline.png)
+
 ## Status
 
 **A working demo, not production infrastructure.** The 200-test suite passes, CI runs on every
