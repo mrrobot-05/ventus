@@ -1,5 +1,7 @@
 # Ventus Support
 
+[![CI](https://github.com/mrrobot-05/ventus/actions/workflows/ci.yml/badge.svg)](https://github.com/mrrobot-05/ventus/actions/workflows/ci.yml)
+
 Ventus Support is a portfolio-scale Django demo of an AI-assisted support desk: a
 customer asks about an order, **Maya** (the support agent) checks records and
 authored policy documents through SQLite FTS5 retrieval, a manager run reviews
@@ -9,6 +11,41 @@ It is deliberately **not production infrastructure**: there is no Redis, no
 Celery, no Kubernetes, no external vector database and no hosted queue — just
 Django, SQLite and a single process, so the whole system can be cloned and run
 locally in a few minutes.
+
+## Status
+
+**A working demo, not production infrastructure.** The 200-test suite passes, CI runs on every
+push, and the whole flow (chat -> agent run -> manager review -> decision) works end to end
+against the seeded demo data. It has not been hardened for real customers, rate-limited, or
+deployed.
+
+### Known issues
+
+These are real defects found in a self-audit, listed here rather than left for a reader to find:
+
+- **Customer SSE stream over-shares.** The customer-facing event stream includes manager and
+  risk-assessment events that should be staff-only.
+- **Run settlement race.** The stale-run reaper can overwrite a run that already succeeded.
+- **Refund review can be skipped.** If the support run fails, the pending refund is not handed
+  to the manager.
+- **Decision without assessment.** `record_decision` does not require a prior risk assessment,
+  and a manager run can finish without recording a decision.
+- **Re-trigger loop.** Every customer message while a refund is pending re-runs manager and
+  risk checks.
+- **Timeouts are advisory.** The whole-run deadline is not enforced while a provider call is in
+  flight, and the reaper cutoff can terminate a legitimately long run.
+- **SQLite write contention.** Connections do not use `transaction_mode=IMMEDIATE`.
+- **Demo data resets.** `seed_demo` overwrites user passwords on every run.
+
+### Roadmap
+
+1. Evaluation harness: golden set, recall@k, tool-call accuracy, groundedness, gated in CI.
+2. Observability and cost: per-turn traces, p95 latency, cost per resolved ticket.
+3. Retrieval ablation: FTS5 vs normalisation/expansion vs hybrid vs reranked, chosen by data.
+4. Guardrails: PII redaction before API calls, prompt-injection corpus, groundedness gate.
+5. Hardening: fix the known issues above, add rate limits and spend caps.
+6. Runtime: Postgres plus a task queue in place of daemon threads, idempotent runs.
+7. Interop: an MCP server exposing the same tools to other clients.
 
 ## What it does
 
