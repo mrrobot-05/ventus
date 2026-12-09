@@ -40,6 +40,10 @@ STOPWORDS = frozenset(
 _TOKEN = re.compile(r"[A-Za-z0-9]+")
 _H1 = re.compile(r"^#\s+(.+)$", re.MULTILINE)
 
+INTERNAL_CATEGORY = "internal"
+"""``Document.category`` value, compared case-insensitively, that ``search``
+withholds by default; see ``search`` for why."""
+
 
 @dataclass
 class IngestStats:
@@ -142,28 +146,53 @@ def ingest_directory(path: Path) -> IngestStats:
     return stats
 
 
-def search(query: str, limit: int = 3) -> list[SearchHit]:
-    """Retrieve chunk excerpts with FTS5, or a simple icontains fallback."""
+def search(query: str, limit: int = 3, *, include_internal: bool = False) -> list[SearchHit]:
+    """Retrieve chunk excerpts with FTS5, or a simple icontains fallback.
+
+    Documents filed under the ``Internal`` category (case-insensitive) are
+    excluded by default on both the FTS5 and the fallback path. Retrieved
+    excerpts are fed back to the support agent, and the resulting tool
+    results are persisted as trace events that the customer chat stream can
+    show, so an internal excerpt must not be retrievable by the only caller
+    that exists today (the support agent's ``search_knowledge`` tool). The
+    exclusion is applied in the query, before ``LIMIT``, so a withheld chunk
+    never consumes a slot another hit could have taken. Pass
+    ``include_internal=True`` only deliberately, from a caller whose results
+    cannot reach a customer; the safe default is closed so future callers do
+    not leak internal material by accident.
+    """
     tokens = _tokenize(query)
     if not tokens:
         return []
 
     fts_query = " OR ".join(f'"{token}"' for token in tokens)
+    # The FTS table stores ``chunk_id`` (the chunk's id) but no category, so
+    # join chunk -> document to enforce the exclusion in SQL. Filtering
+    # before LIMIT keeps ``limit`` meaning "at most this many returned hits".
     sql = """
-        SELECT chunk_id, title, heading,
+        SELECT knowledge_chunk_fts.chunk_id, knowledge_chunk_fts.title,
+               knowledge_chunk_fts.heading,
                snippet(knowledge_chunk_fts, 3, '[', ']', '…', 18) AS snippet,
                bm25(knowledge_chunk_fts) AS rank
         FROM knowledge_chunk_fts
+        JOIN knowledge_chunk AS chunk
+          ON chunk.id = knowledge_chunk_fts.chunk_id
+        JOIN knowledge_document AS document
+          ON document.id = chunk.document_id
         WHERE knowledge_chunk_fts MATCH %s
+          AND (%s OR TRIM(LOWER(COALESCE(document.category, ''))) <> %s)
         ORDER BY rank
         LIMIT %s
     """
     try:
         with connection.cursor() as cursor:
-            cursor.execute(sql, [fts_query, limit])
+            cursor.execute(
+                sql,
+                [fts_query, int(include_internal), INTERNAL_CATEGORY, limit],
+            )
             rows = cursor.fetchall()
     except DatabaseError:
-        return _fallback_search(tokens, limit)
+        return _fallback_search(tokens, limit, include_internal=include_internal)
     return [SearchHit(int(row[0]), row[1], row[2], row[3], float(row[4])) for row in rows]
 
 
@@ -173,14 +202,23 @@ def _tokenize(query: str) -> list[str]:
     return list(dict.fromkeys(token for token in tokens if token not in STOPWORDS))[:12]
 
 
-def _fallback_search(tokens: list[str], limit: int) -> list[SearchHit]:
-    """Search chunk text directly when FTS5 is unavailable."""
+def _fallback_search(
+    tokens: list[str], limit: int, *, include_internal: bool = False
+) -> list[SearchHit]:
+    """Search chunk text directly when FTS5 is unavailable.
+
+    Applies the same Internal-category exclusion as ``search`` -- before the
+    ``[:limit]`` slice, so limit semantics match the FTS path -- unless
+    ``include_internal`` is explicitly set.
+    """
     if not tokens or limit <= 0:
         return []
 
     condition = Q()
     for token in tokens[:3]:
         condition |= Q(content__icontains=token) | Q(heading__icontains=token)
+    if not include_internal:
+        condition &= ~Q(document__category__iexact=INTERNAL_CATEGORY)
 
     chunks = (
         Chunk.objects.filter(condition)

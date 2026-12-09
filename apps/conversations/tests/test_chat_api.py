@@ -201,6 +201,136 @@ class ChatApiTests(TestCase):
         self.assertTrue(body.rstrip().endswith("event: stream_end\ndata: {}"))
         self.assertNotIn('"reason"', body)
 
+    def _create_audience_events(self):
+        """Interleave support events with manager/risk/decision markers.
+
+        Returns the events keyed by role so tests can address individual
+        rows (for example as an ``after=`` cursor) without depending on the
+        database-assigned ids.
+        """
+        support_run = AgentRun.objects.create(
+            conversation=self.conversation,
+            kind=AgentRun.Kind.SUPPORT,
+            status=AgentRun.Status.SUCCEEDED,
+        )
+        manager_run = AgentRun.objects.create(
+            conversation=self.conversation,
+            kind=AgentRun.Kind.MANAGER,
+            status=AgentRun.Status.SUCCEEDED,
+        )
+        risk_run = AgentRun.objects.create(
+            conversation=self.conversation,
+            kind=AgentRun.Kind.RISK,
+            status=AgentRun.Status.SUCCEEDED,
+        )
+        events = {
+            "support_step": AgentEvent.objects.create(
+                conversation=self.conversation,
+                run=support_run,
+                type=AgentEvent.Type.STEP,
+                payload={"text": "SUPPORT_MARKER step"},
+            ),
+            "manager_step": AgentEvent.objects.create(
+                conversation=self.conversation,
+                run=manager_run,
+                type=AgentEvent.Type.STEP,
+                payload={"text": "MANAGER_MARKER step"},
+            ),
+            "risk_result": AgentEvent.objects.create(
+                conversation=self.conversation,
+                run=risk_run,
+                type=AgentEvent.Type.TOOL_RESULT,
+                payload={"name": "assess_risk", "content": "RISK_MARKER verdict"},
+            ),
+            "manager_decision": AgentEvent.objects.create(
+                conversation=self.conversation,
+                run=manager_run,
+                type=AgentEvent.Type.DECISION,
+                payload={"decision": "approved", "note": "MANAGER_MARKER decision"},
+            ),
+            # The console's staff override records its decision run-less,
+            # with the staff username in the payload.
+            "staff_decision": AgentEvent.objects.create(
+                conversation=self.conversation,
+                run=None,
+                type=AgentEvent.Type.DECISION,
+                payload={
+                    "decision": "denied",
+                    "note": "STAFF_DECISION_MARKER note",
+                    "decided_by": "chat-staff",
+                },
+            ),
+            "support_message": AgentEvent.objects.create(
+                conversation=self.conversation,
+                run=support_run,
+                type=AgentEvent.Type.MESSAGE,
+                payload={"role": "agent", "content": "SUPPORT_MARKER answer"},
+            ),
+            "turn_complete": AgentEvent.objects.create(
+                conversation=self.conversation,
+                run=None,
+                type=AgentEvent.Type.NOTE,
+                payload={"kind": "turn_complete"},
+            ),
+        }
+        return events
+
+    @patch("apps.conversations.views.STREAM_GRACE_SECONDS", 0)
+    def test_event_stream_hides_manager_risk_and_decision_events_from_customer(self):
+        events = self._create_audience_events()
+        self.client.force_login(self.owner)
+
+        response = self.client.get(self.events_url)
+        body = b"".join(response.streaming_content).decode()
+
+        self.assertIn("SUPPORT_MARKER step", body)
+        self.assertIn("SUPPORT_MARKER answer", body)
+        self.assertIn(
+            f"id: {events['turn_complete'].pk}\nevent: note\ndata: "
+            + json.dumps({"kind": "turn_complete"}),
+            body,
+        )
+        for key in ("manager_step", "risk_result", "manager_decision", "staff_decision"):
+            self.assertNotIn(f"id: {events[key].pk}", body)
+        self.assertNotIn("MANAGER_MARKER", body)
+        self.assertNotIn("RISK_MARKER", body)
+        self.assertNotIn("STAFF_DECISION_MARKER", body)
+        self.assertNotIn("chat-staff", body)
+        # Only the two support events and the turn_complete marker are sent.
+        self.assertEqual(body.count("id: "), 3)
+        self.assertEqual(body.count("event: stream_end"), 1)
+        self.assertTrue(body.rstrip().endswith("event: stream_end\ndata: {}"))
+
+        # Resuming from the last visible id must still cross the withheld
+        # manager/risk/decision rows interleaved after it, and terminate.
+        response = self.client.get(self.events_url, {"after": str(events["support_step"].pk)})
+        body = b"".join(response.streaming_content).decode()
+
+        self.assertNotIn("MANAGER_MARKER", body)
+        self.assertNotIn("RISK_MARKER", body)
+        self.assertNotIn("STAFF_DECISION_MARKER", body)
+        self.assertIn("SUPPORT_MARKER answer", body)
+        self.assertIn(f"id: {events['turn_complete'].pk}", body)
+        self.assertTrue(body.rstrip().endswith("event: stream_end\ndata: {}"))
+
+    @patch("apps.conversations.views.STREAM_GRACE_SECONDS", 0)
+    def test_event_stream_shows_manager_risk_and_decision_events_to_staff(self):
+        events = self._create_audience_events()
+        self.client.force_login(self.staff)
+
+        response = self.client.get(self.events_url)
+        body = b"".join(response.streaming_content).decode()
+
+        self.assertIn("SUPPORT_MARKER step", body)
+        self.assertIn("MANAGER_MARKER step", body)
+        self.assertIn("RISK_MARKER verdict", body)
+        self.assertIn("MANAGER_MARKER decision", body)
+        self.assertIn("STAFF_DECISION_MARKER note", body)
+        self.assertIn("SUPPORT_MARKER answer", body)
+        self.assertIn(f"id: {events['turn_complete'].pk}", body)
+        self.assertEqual(body.count("id: "), len(events))
+        self.assertTrue(body.rstrip().endswith("event: stream_end\ndata: {}"))
+
     @patch("apps.conversations.views.STREAM_GRACE_SECONDS", 0)
     @patch("apps.conversations.views.STREAM_POLL_SECONDS", 0.01)
     @patch("apps.conversations.views.STREAM_MAX_SECONDS", 0.1)
