@@ -96,7 +96,19 @@ def post_message(request, reference):
 
 @login_required
 def event_stream(request, reference):
-    """Stream new trace events for one conversation as SSE frames."""
+    """Stream new trace events for one conversation as SSE frames.
+
+    Audience rule: staff following a conversation see the full trace, but a
+    customer only ever sees events from their own support run plus the
+    run-less stream signals that belong to the turn as a whole (the
+    ``turn_complete`` note and a top-level run failure, both recorded with
+    ``run=None``). Manager and risk runs are staff-internal -- their steps,
+    tool results (including risk verdicts handed back as tool results) and
+    recorded decisions must never reach this customer-facing stream; the
+    order page and the staff console stay the surfaces where a decision is
+    read. Decisions are withheld even when run-less, because the console's
+    staff override records one that way, staff username included.
+    """
     conversation = _get_conversation(request, reference)
     raw_cursor = request.headers.get("Last-Event-ID") or request.GET.get("after", "0")
     try:
@@ -104,6 +116,15 @@ def event_stream(request, reference):
     except (TypeError, ValueError):
         cursor = 0
     start_cursor = cursor
+    is_staff = request.user.is_staff
+
+    def customer_can_see(event) -> bool:
+        """Whether ``event`` may be shown to the customer owner."""
+        if event.type == AgentEvent.Type.DECISION:
+            return False
+        if event.run_id is None:
+            return True
+        return event.run.kind == AgentRun.Kind.SUPPORT
 
     def events():
         nonlocal cursor
@@ -119,8 +140,17 @@ def event_stream(request, reference):
                     .order_by("id")[:STREAM_BATCH_SIZE]
                 )
                 for event in batch:
+                    # Advance the cursor past every event, including ones
+                    # withheld below, so this connection never re-polls the
+                    # same withheld batch. On a reconnect the client resumes
+                    # from the last visible id it received, so withheld rows
+                    # after it are re-scanned once -- and the run-less
+                    # turn_complete marker that always ends a turn is itself
+                    # visible, carrying the client's cursor past them.
                     cursor = event.id
                     last_event_at = time.monotonic()
+                    if not is_staff and not customer_can_see(event):
+                        continue
                     yield (
                         f"id: {event.id}\n"
                         f"event: {event.type}\n"

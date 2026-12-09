@@ -25,8 +25,6 @@ deployed.
 
 These are real defects found in a self-audit, listed here rather than left for a reader to find:
 
-- **Customer SSE stream over-shares.** The customer-facing event stream includes manager and
-  risk-assessment events that should be staff-only.
 - **Run settlement race.** The stale-run reaper can overwrite a run that already succeeded.
 - **Refund review can be skipped.** If the support run fails, the pending refund is not handed
   to the manager.
